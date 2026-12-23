@@ -17,6 +17,8 @@ class MovieIn(BaseModel):
     backdrop:str=""
     description:str=""
     video_url:str=""
+    industry:str="International"
+    language:str="English"
 class WatchlistIn(BaseModel): movie_id:str
 class AIIn(BaseModel): prompt:str=Field(min_length=3,max_length=1500)
 class PartyIn(BaseModel): movie_id:Optional[str]=None

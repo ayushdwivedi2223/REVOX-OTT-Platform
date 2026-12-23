@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     access_token_minutes:int=10080
     frontend_origins:str="http://localhost:5173"
     groq_api_key:str=""
+    omdb_api_key:str=""
     groq_model:str="llama-3.3-70b-versatile"
     groq_vision_model:str=""
     admin_email:str="admin@revox.local"
