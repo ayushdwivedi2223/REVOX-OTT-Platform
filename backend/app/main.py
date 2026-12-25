@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .config import settings
 from .database import db,client
 from .security import hash_password
-from .routers import auth,movies,watchlist,ai,parties,admin,scene_finder
+from .routers import auth,movies,watchlist,ai,parties,admin,scene_finder,profiles
 @asynccontextmanager
 async def lifespan(app:FastAPI):
     await db.users.create_index("email",unique=True)
@@ -38,3 +38,4 @@ app.include_router(ai.router,prefix="/api")
 app.include_router(scene_finder.router,prefix="/api")
 app.include_router(parties.router,prefix="/api")
 app.include_router(admin.router,prefix="/api")
+app.include_router(profiles.router,prefix="/api")
