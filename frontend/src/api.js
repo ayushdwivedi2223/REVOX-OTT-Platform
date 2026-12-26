@@ -1,4 +1,4 @@
-const BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
+const BASE = import.meta.env.VITE_API_URL || '/api';
 export function getToken(){return localStorage.getItem('revox_token')}
 export function setSession(token,user){localStorage.setItem('revox_token',token);localStorage.setItem('revox_user',JSON.stringify(user))}
 export function clearSession(){localStorage.removeItem('revox_token');localStorage.removeItem('revox_user')}

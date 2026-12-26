@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Search, Play, Plus, Check, ChevronRight, Star, Sparkles, Users, Menu, ArrowLeft, SlidersHorizontal, Send, Volume2, Maximize, Subtitles, LogOut, UserRound, Bookmark, Shield } from 'lucide-react';
+import { Search, Play, Plus, Check, ChevronRight, Star, Sparkles, Users, Menu, ArrowLeft, SlidersHorizontal, Send, Volume2, Maximize, Subtitles, LogOut, UserRound, Bookmark, Shield, Download } from 'lucide-react';
 import { api, apiUpload, getToken, getUser, setSession, clearSession } from './api';
 import {
   saveOfflineVideo,
@@ -34,7 +34,17 @@ function OfflineVideoPlayer({ video }) {
   );
 }
 function App() {
-  const [user, setUser] = useState(getUser()), [page, setPage] = useState('home'), [movies, setMovies] = useState(fallback), [watchlist, setWatchlist] = useState([]), [selected, setSelected] = useState(null), [query, setQuery] = useState(''), [filter, setFilter] = useState('All'), [industry, setIndustry] = useState('All'), [toast, setToast] = useState(''), [authMode, setAuthMode] = useState('login'), [auth, setAuth] = useState({ name: '', email: '', password: '' }), [aiPrompt, setAiPrompt] = useState(''), [aiResult, setAiResult] = useState(''), [finderMode, setFinderMode] = useState('scene'), [finderQuery, setFinderQuery] = useState(''), [finderImage, setFinderImage] = useState(null), [finderResult, setFinderResult] = useState(null), [loading, setLoading] = useState(false);
+  const [user, setUser] = useState(getUser()), [page, setPageState] = useState('home'), [movies, setMovies] = useState(fallback), [watchlist, setWatchlist] = useState([]), [selected, setSelected] = useState(null), [query, setQuery] = useState(''), [filter, setFilter] = useState('All'), [industry, setIndustry] = useState('All'), [toast, setToast] = useState(''), [authMode, setAuthMode] = useState('login'), [auth, setAuth] = useState({ name: '', email: '', password: '' }), [aiPrompt, setAiPrompt] = useState(''), [aiResult, setAiResult] = useState(''), [finderMode, setFinderMode] = useState('scene'), [finderQuery, setFinderQuery] = useState(''), [finderImage, setFinderImage] = useState(null), [finderResult, setFinderResult] = useState(null), [loading, setLoading] = useState(false);
+  const pageHistory = useRef([]);
+  const navigateTo = (nextPage) => {
+    if (nextPage === page) return;
+    pageHistory.current.push(page);
+    setPageState(nextPage);
+  };
+  const goBack = () => {
+    const previousPage = pageHistory.current.pop();
+    setPageState(previousPage || 'home');
+  };
   const [profiles, setProfiles] = useState([]);
   const [offlineVideos, setOfflineVideos] = useState([]);
   const [offlineLoading, setOfflineLoading] = useState(false);
@@ -45,6 +55,9 @@ function App() {
   const [profileName, setProfileName] = useState('');
   const [profileAvatar, setProfileAvatar] = useState('A');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [introPlaying, setIntroPlaying] = useState(true);
+  const [introFinished, setIntroFinished] = useState(false);
+  const [continueWatching] = useState([]);
   const notify = m => { setToast(m); setTimeout(() => setToast(''), 2600) };
   const refreshOfflineVideos = async () => {
   try {
@@ -56,8 +69,9 @@ function App() {
 };
 
 const downloadMovie = async (movie) => {
-  const videoUrl = movie.video_url ||
-    (movie._id === selected?._id ? '/Videos/revox-demo.mp4' : '');
+  // Use the title-specific URL when available; otherwise use the app's current demo video,
+  // matching the existing demo player behaviour.
+  const videoUrl = movie.video_url || '/Videos/revox-demo.mp4';
 
   if (!videoUrl) {
     notify('Offline video is not available for this title');
@@ -106,15 +120,32 @@ const removeOfflineMovie = async (id) => {
     notify(err.message);
   }
 };
-  const loadProfiles = async () => {
+ const loadProfiles = async () => {
   try {
     const data = await api('/profiles/');
-    setProfiles(data);
-    if (data.length > 0) {
-      setActiveProfile(data.find(p => p.is_default) || data[0]);
+
+    const profileList = Array.isArray(data)
+      ? data
+      : Array.isArray(data?.profiles)
+        ? data.profiles
+        : [];
+
+    setProfiles(profileList);
+
+    if (profileList.length > 0) {
+      setActiveProfile(
+        profileList.find(p => p.is_default) || profileList[0]
+      );
+    } else {
+      setActiveProfile(null);
     }
+
+    return profileList;
+
   } catch (err) {
     console.error('Profile loading failed:', err);
+    setProfiles([]);
+    return [];
   }
 };
 
@@ -178,7 +209,7 @@ const switchProfile = async (profile) => {
 
   await loadWatchlist(profile._id);
 
-  setPage('home');
+  navigateTo('home');
   notify(`Switched to ${profile.name}`);
 };
 
@@ -243,20 +274,20 @@ useEffect(() => {
     await load();
     await refreshOfflineVideos();
     if (getToken()) {
-      const data = await loadProfiles();
-
-      if (data.length > 0) {
-        const profile =
-          data.find(p => p.is_default) || data[0];
-
-        setActiveProfile(profile);
-        await loadWatchlist(profile._id);
-        setPage('profiles');
-      }
+      await loadProfiles();
+      setPageState('profiles');
+    } else {
+      setPageState('profiles');
     }
   };
-
   initialize();
+}, []);
+useEffect(() => {
+  const introTimer = window.setTimeout(() => {
+    setIntroPlaying(false);
+    setIntroFinished(true);
+  }, 5600);
+  return () => window.clearTimeout(introTimer);
 }, []);
   const filtered = useMemo(() => movies.filter(m => (industry === 'All' || String(m.industry || 'International').toLowerCase() === industry.toLowerCase()) && (filter === 'All' || String(m.genre || '').toLowerCase().includes(filter.toLowerCase())) && (`${m.title} ${m.genre} ${m.language || ''} ${m.industry || ''}`.toLowerCase().includes(query.toLowerCase()))), [movies, filter, industry, query]);
   async function submitAuth(e) {
@@ -285,9 +316,9 @@ useEffect(() => {
 
       setActiveProfile(profile);
       await loadWatchlist(profile._id);
-      setPage('profiles');
+      setPageState('profiles');
     } else {
-      setPage('home');
+      setPageState('profiles');
     }
 
     notify('Welcome to REVOX');
@@ -299,13 +330,13 @@ useEffect(() => {
 }
  async function toggleSave(m) {
   if (!user) {
-    setPage('auth');
+    navigateTo('auth');
     return;
   }
 
   if (!activeProfile) {
     notify('Please select a profile first');
-    setPage('profiles');
+    navigateTo('profiles');
     return;
   }
 
@@ -337,8 +368,8 @@ useEffect(() => {
     notify(e.message);
   }
 } 
-  async function runAI() { if (!user) { setPage('auth'); return } if (!aiPrompt.trim()) return; setLoading(true); try { const d = await api('/ai/recommend', { method: 'POST', body: JSON.stringify({ prompt: aiPrompt }) }); setAiResult(d.answer || 'No recommendations returned.') } catch (e) { setAiResult(e.message) } finally { setLoading(false) } }
-  async function runSceneFinder(e) { e.preventDefault(); if (!user) { setPage('auth'); return } if (!finderQuery.trim() && !finderImage) { notify('Add a clue or upload a screenshot'); return } const form = new FormData(); form.append('mode', finderMode); form.append('query', finderQuery); if (finderImage) form.append('image', finderImage); setLoading(true); setFinderResult(null); try { const d = await apiUpload('/scene-finder/search', form); setFinderResult(d) } catch (err) { setFinderResult({ summary: err.message, matches: [] }) } finally { setLoading(false) } }
+  async function runAI() { if (!user) { navigateTo('auth'); return } if (!aiPrompt.trim()) return; setLoading(true); try { const d = await api('/ai/recommend', { method: 'POST', body: JSON.stringify({ prompt: aiPrompt }) }); setAiResult(d.answer || 'No recommendations returned.') } catch (e) { setAiResult(e.message) } finally { setLoading(false) } }
+  async function runSceneFinder(e) { e.preventDefault(); if (!user) { navigateTo('auth'); return } if (!finderQuery.trim() && !finderImage) { notify('Add a clue or upload a screenshot'); return } const form = new FormData(); form.append('mode', finderMode); form.append('query', finderQuery); if (finderImage) form.append('image', finderImage); setLoading(true); setFinderResult(null); try { const d = await apiUpload('/scene-finder/search', form); setFinderResult(d) } catch (err) { setFinderResult({ summary: err.message, matches: [] }) } finally { setLoading(false) } }
  async function logout() {
   clearSession();
   setUser(null);
@@ -346,15 +377,23 @@ useEffect(() => {
   setProfiles([]);
   setActiveProfile(null);
   setShowProfiles(false);
-  setPage('home');
+  navigateTo('home');
   notify('Signed out');
 }
   const hero = movies[0] || fallback[0];
-  const open = m => { setSelected(m); setPage('detail') };
-  const Card = ({ m }) => <motion.article className="movie-card" whileHover={{ y: -5 }}><button className="poster" onClick={() => open(m)}>{m.image ? <img src={m.image} alt={`${m.title} poster`} loading="lazy" onError={e => { e.currentTarget.style.display = 'none'; e.currentTarget.parentElement.classList.add('poster-missing') }} /> : <span className="poster-placeholder">REVOX</span>}<span className="poster-overlay"><Play fill="white" /></span></button><div className="meta"><div><b>{m.title}</b><small>{m.year} · {m.genre}</small><small>{m.industry || 'International'} · {m.language || '—'}</small></div><button className="save" onClick={() => toggleSave(m)}>{watchlist.includes(String(m._id)) ? <Check /> : <Plus />}</button></div></motion.article>;
+  const open = m => { setSelected(m); navigateTo('detail') };
+  const Card = ({ m }) => <motion.article className="movie-card" layout whileHover={{ y: -7, scale: 1.035 }} transition={{ type: 'spring', stiffness: 260, damping: 22 }}>
+    <button className="poster" onClick={() => open(m)} aria-label={`More about ${m.title}`}>
+      {m.image ? <img src={m.image} alt={`${m.title} poster`} loading="lazy" onError={e => { e.currentTarget.style.display = 'none'; e.currentTarget.parentElement.classList.add('poster-missing') }} /> : <span className="poster-placeholder">REVOX</span>}
+      <span className="poster-overlay"><Play fill="white" /></span>
+    </button>
+    <div className="meta"><div><b>{m.title}</b><small>{m.year} · {m.genre}</small><small>★ {m.rating || '—'} · {m.duration || 'Feature'}</small></div><button className="save" onClick={() => toggleSave(m)} aria-label="Add to My List">{watchlist.includes(String(m._id)) ? <Check /> : <Plus />}</button></div>
+    <div className="card-expanded"><p>{m.description || 'Discover this title on REVOX.'}</p><div className="card-expanded-actions" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}><button className="primary" style={{ gridColumn: '1 / -1', width: '100%', justifyContent: 'center' }} onClick={() => {setSelected(m);navigateTo('player')}}><Play size={14} fill="currentColor"/> Watch Now</button><button className="secondary" style={{ justifyContent: 'center' }} disabled={offlineLoading} onClick={() => downloadMovie(m)}><Download size={14}/> {offlineLoading ? 'Saving...' : 'Download'}</button><button className="secondary" style={{ justifyContent: 'center' }} onClick={() => open(m)}>More Info</button></div></div>
+  </motion.article>;
+  const MovieRail = ({ title, items }) => <section className="rail-section"><div className="rail-heading"><div><span className="kicker">CURATED FOR YOUR NEXT WATCH</span><h2>{title}<span>.</span></h2></div><div className="rail-controls"><button aria-label={`Scroll ${title} left`} onClick={e => e.currentTarget.closest('.rail-section').querySelector('.movie-rail').scrollBy({left:-620,behavior:'smooth'})}>‹</button><button aria-label={`Scroll ${title} right`} onClick={e => e.currentTarget.closest('.rail-section').querySelector('.movie-rail').scrollBy({left:620,behavior:'smooth'})}>›</button></div></div><div className="movie-rail">{items.map(m => <Card key={m._id} m={m}/>)}</div></section>;
 
-  return <div className="shell"><header className="topbar">
-    <button className="brand-btn" onClick={() => setPage('home')}>
+  return <div className={`shell ${page === 'profiles' ? 'profile-selection-shell' : ''}`}>{introPlaying && <div className="intro-screen"><div className="intro-particles"/><div className="intro-brand"><Brand/><span className="intro-line"/></div><p>BINGE BEYOND LIMITS.</p><small>AN UNIVERSE OF STORIES AWAITS</small></div>}{page !== 'profiles' && <header className="topbar">
+    <button className="brand-btn" onClick={() => navigateTo('home')}>
       <Brand />
     </button>
     <button
@@ -370,7 +409,7 @@ useEffect(() => {
         ['Explore', 'explore'],
         ['My List', 'watchlist'],
         ['My Downloads', 'downloads'],
-        ['Profiles', 'profiles'],
+        ['My Space' , 'my-space'],
         ['Account' , 'account'],
         ['REVOX AI', 'ai'],
         ['Scene Finder', 'scene-finder'],
@@ -381,7 +420,7 @@ useEffect(() => {
           className={page === p ? 'active' : ''}
           onClick={() =>{
                setMobileMenuOpen(false);
-                setPage(p)
+                navigateTo(p)
           }}
         >
           {t}
@@ -397,7 +436,7 @@ useEffect(() => {
           value={query}
           onChange={e => {
             setQuery(e.target.value);
-            setPage('explore');
+            navigateTo('explore');
           }}
         />
       </label>
@@ -405,76 +444,43 @@ useEffect(() => {
       {user ? (
     <button
     className="avatar"
-    onClick={() => setPage('profiles')}
+    onClick={() => navigateTo('profiles')}
     >
     {(user.name || 'R')[0].toUpperCase()}
     </button>
     ) : (
-        <button className="signin" onClick={() => setPage('auth')}>
+        <button className="signin" onClick={() => navigateTo('auth')}>
           Sign in
         </button>
       )}
     </div>
-  </header><AnimatePresence mode="wait"><motion.main key={page} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: .2 }}>
-    {page === 'home' && (
-      <>
-        <section
-          className="hero"
-          style={{
-            backgroundImage: "linear-gradient(90deg, rgba(8,8,8,0.92) 0%, rgba(8,8,8,0.65) 45%, rgba(8,8,8,0.35) 100%), url('/images/revox-cinematic-bg.jpg')",
-            backgroundSize: "cover",
-            backgroundPosition: "center",
-            backgroundRepeat: "no-repeat"
-          }}
-        >
-          <div className="hero-copy">
-            <h1>{hero.title}</h1>
-            <p>{hero.description}</p>
-            <div className="hero-actions">
-  <button
-    className="primary"
-    onClick={() => {
-      setSelected(hero);
-      setPage('player');
-    }}
-  >
-    <Play fill="white" /> Play
-  </button>
-
-  <button
-    className="secondary"
-    onClick={() => toggleSave(hero)}
-  >
-    <Plus /> Add to My List
-  </button>
-</div>
-          </div>
-          <img
-            className="hero-poster"
-            src={hero.image}
-            alt={`${hero.title} poster`}
-          />
-        </section>
-        <section className="page home-collections">
-          <span className="kicker">EXPLORE THE UNIVERSE</span>
-          <h2>Trending Now<span>.</span></h2>
-
-          <div className="grid">
-            {movies.slice(0, 8).map(m => (
-              <Card key={m._id} m={m} />
-            ))}
-          </div>
-
-          <h2>Discover More<span>.</span></h2>
-
-          <div className="grid">
-            {movies.slice(8, 16).map(m => (
-              <Card key={m._id} m={m} />
-            ))}
-          </div>
-        </section>
-      </>
-    )}
+  </header>}<AnimatePresence mode="wait"><motion.main key={page} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: .2 }}>
+    {page !== 'home' && page !== 'profiles' && <button
+      type="button"
+      className="global-back"
+      onClick={goBack}
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: '8px',
+        margin: '18px 0 8px',
+        padding: '10px 16px',
+        border: '1px solid rgba(57,185,130,.35)',
+        borderRadius: '999px',
+        background: 'rgba(18,37,27,.82)',
+        color: '#F4F7F5',
+        cursor: 'pointer',
+        fontSize: '14px',
+        fontWeight: 600
+      }}
+    ><ArrowLeft size={17} /> Back</button>}
+    {page === 'home' && <section className="home-dashboard">
+      <div className="welcome-strip"><div><span className="kicker">WELCOME BACK{activeProfile?.name ? `, ${activeProfile.name.toUpperCase()}` : ''}</span><h1>Your next story<br/><em>starts here.</em></h1><p>Discover something extraordinary to watch tonight.</p></div><button className="profile-pill" onClick={() => navigateTo('profiles')}><span className="avatar">{activeProfile?.avatar || activeProfile?.name?.[0] || 'R'}</span><span>{activeProfile?.name || 'Choose profile'}</span><ChevronRight size={16}/></button></div>
+      <MovieRail title="Trending Now" items={movies.slice(0,8)}/>
+      <MovieRail title="Discover Now" items={movies.slice(8,16).length ? movies.slice(8,16) : movies.slice(0,8)}/>
+      <MovieRail title="Top Picks" items={movies.slice(16,24).length ? movies.slice(16,24) : movies.slice(0,8)}/>
+      <MovieRail title="Popular Movies" items={movies.slice(0, movies.length)}/>
+    </section>}
     {page === 'explore' && <section className="page"><span className="kicker">THE REVOX LIBRARY</span><h1>Explore<span>.</span></h1><div className="chips">{['All', 'Bollywood', 'Hollywood', 'South Indian'].map(c => <button className={industry === c ? 'chosen' : ''} onClick={() => setIndustry(c)}>{c}</button>)}</div><div className="chips">{['All', 'Action', 'Sci-Fi', 'Drama', 'Thriller', 'Adventure', 'Animation', 'Comedy', 'Mystery'].map(c => <button className={filter === c ? 'chosen' : ''} onClick={() => setFilter(c)}>{c}</button>)}</div><div className="grid">{filtered.map(m => <Card key={m._id} m={m} />)}</div>{!filtered.length && <p className="empty">No titles found. Try another category or search.</p>}</section>}
     {page === 'watchlist' && <section className="page"><span className="kicker">YOUR PERSONAL COLLECTION</span><h1>My List<span>.</span></h1>{!user && <p className="empty">Sign in to keep your watchlist synced to your account.</p>}<div className="grid">{movies.filter(m => watchlist.includes(String(m._id))).map(m => <Card key={m._id} m={m} />)}</div></section>}
     {page === 'downloads' && (
@@ -504,7 +510,7 @@ useEffect(() => {
               year: video.year,
               offlineBlob: video.video
             });
-            setPage('offline-player');
+            navigateTo('offline-player');
           }}
         >
           ▶ Play Offline
@@ -531,14 +537,14 @@ useEffect(() => {
 
       <button
         className="primary"
-        onClick={() => setPage('downloads')}
+        onClick={() => navigateTo('downloads')}
       >
         ← Back to My Downloads
       </button>
     </div>
   </section>
 )}
-    {page === 'detail' && selected && <section className="detail" style={{ backgroundImage: `linear-gradient(90deg,#080808 0%,#080808db 48%,#08080822),linear-gradient(0deg,#080808,transparent),url(${selected.image || selected.backdrop})` }}><button className="back" onClick={() => setPage('home')}><ArrowLeft /> Back</button><div className="detail-copy"><span className="kicker">FEATURED TITLE</span><h1>{selected.title}</h1><p>{selected.description}</p><div className="facts"><span className="gold"><Star fill="currentColor" /> {selected.rating || '—'}</span><span>{selected.year}</span><span>{selected.genre}</span></div><div className="actions"><button className="primary" onClick={() => setPage('player')}><Play fill="white" /> Play</button><button className="secondary" onClick={() => toggleSave(selected)}><Plus /> Add to My List</button></div></div></section>}
+    {page === 'detail' && selected && <section className="detail" style={{ backgroundImage: `linear-gradient(90deg,#080808 0%,#080808db 48%,#08080822),linear-gradient(0deg,#080808,transparent),url(${selected.image || selected.backdrop})` }}><div className="detail-copy"><span className="kicker">FEATURED TITLE</span><h1>{selected.title}</h1><p>{selected.description}</p><div className="facts"><span className="gold"><Star fill="currentColor" /> {selected.rating || '—'}</span><span>{selected.year}</span><span>{selected.genre}</span></div><div className="actions"><button className="primary" onClick={() => navigateTo('player')}><Play fill="white" /> Watch Now</button><button className="secondary" onClick={() => toggleSave(selected)}><Plus /> Add to My List</button></div></div></section>}
     {page === 'player' && (
   <section className="page">
     <div className="player">
@@ -573,14 +579,13 @@ useEffect(() => {
     {page === 'scene-finder' && <section className="page finder-page"><span className="kicker">REVOX AI DISCOVERY</span><h1>AI Scene Finder<span>.</span></h1><p className="finder-intro">Remember the moment. Discover the movie. Describe a scene, share a screenshot, or search using a song or lyrics.</p><div className="finder-tabs"><button className={finderMode === 'scene' ? 'chosen' : ''} onClick={() => setFinderMode('scene')}>Scene / Screenshot</button><button className={finderMode === 'song' ? 'chosen' : ''} onClick={() => setFinderMode('song')}>Song / Lyrics</button></div><form className="finder-form" onSubmit={runSceneFinder}><label>{finderMode === 'scene' ? 'What do you remember about the scene?' : 'What do you remember about the song?'}</label><textarea value={finderQuery} onChange={e => setFinderQuery(e.target.value)} placeholder={finderMode === 'scene' ? 'Example: A man is standing in the rain outside a neon-lit street...' : 'Example: A romantic Hindi song with the words... or describe its tune / singer...'} rows="4" /><label className="upload-label">{finderMode === 'scene' ? 'Upload a screenshot (JPG, PNG, WEBP · max 8 MB)' : 'Optional: add a screenshot from the movie'}</label><input type="file" accept="image/jpeg,image/png,image/webp" onChange={e => setFinderImage(e.target.files?.[0] || null)} />{finderImage && <small className="selected-file">Selected: {finderImage.name} <button type="button" onClick={() => setFinderImage(null)}>Remove</button></small>}<button className="primary finder-submit" disabled={loading}>{loading ? 'Searching the REVOX catalogue...' : 'Find my movie'} <Sparkles size={16} /></button></form>{finderResult && <div className="finder-results"><h2>Search results</h2><p>{finderResult.summary}</p>{finderResult.matches?.length ? <div className="grid">{finderResult.matches.map((m, i) => <article className="movie-card finder-card" key={m.movie_id || i}><div className="finder-poster">{m.poster ? <img src={m.poster} alt={m.title} /> : <span>REVOX</span>}</div><div className="meta"><div><b>{m.title}</b><small>{m.year || 'Year unknown'} · {m.genre}</small><small>{Math.round((m.confidence || 0) * 100)}% match · {m.reason}</small></div></div></article>)}</div> : <p className="empty">No confident match found. Try another clue or add more details.</p>}</div>}<small className="finder-note">Results are limited to titles in the REVOX catalogue. Song lyrics/descriptions are supported; direct audio-clip fingerprint recognition requires a separate licensed audio-recognition provider.</small></section>}
     {page === 'together' && <section className="ai"><div className="orb"><Users /></div><span className="kicker">BETTER TOGETHER</span><h1>Same screen.<br /><em>Shared moments.</em></h1><p>Watch Party room creation is included as a backend-ready MVP endpoint.</p><button className="primary" onClick={() => notify('Watch Party rooms are the next integration milestone.')}><Plus /> Create a party</button></section>}
     {page === 'profiles' && (
-  <section className="page">
+  <section className="page profile-selector-page">
     <span className="kicker">YOUR REVOX EXPERIENCE</span>
 
     <h1>Who's Watching<span>.</span></h1>
 
-    <p className="empty">
-      Select a profile or create a new one.
-    </p>
+    <p className="profile-subtitle">Who's joining REVOX tonight? Choose your space.</p>
+    {!user && <div className="profile-login-note"><p>Sign in or create an account to manage personal profiles and watchlists.</p><button className="primary" onClick={() => navigateTo('auth')}>Sign in / Join REVOX</button></div>}
 
     <div className="grid profile-grid">
       {profiles.map(profile => (
@@ -631,7 +636,7 @@ useEffect(() => {
         </article>
       ))}
 
-      {profiles.length < 5 && (
+      {user && profiles.length < 5 && (
         <button
           className="profile-add"
           onClick={() => {
@@ -698,6 +703,7 @@ useEffect(() => {
     )}
   </section>
 )}
+    {page === 'my-space' && <section className="page my-space-page"><span className="kicker">YOUR PERSONAL REVOX HUB</span><h1>My Space<span>.</span></h1><div className="space-profile"><div className="avatar big">{activeProfile?.avatar || activeProfile?.name?.[0] || 'R'}</div><div><h2>{activeProfile?.name || user?.name || 'Guest'}</h2><p>{user?.email || 'Sign in to sync your personal entertainment space.'}</p><small>Active REVOX profile</small></div><button className="secondary" onClick={() => navigateTo('profiles')}>Switch Profile</button></div><div className="space-grid"><button onClick={() => navigateTo('watchlist')}><Bookmark/><b>My Watchlist</b><small>{watchlist.length} saved titles</small></button><button onClick={() => navigateTo('downloads')}><Play/><b>My Downloads</b><small>{offlineVideos.length} offline titles</small></button><button onClick={() => navigateTo('home')}><Star/><b>Continue Watching</b><small>Your recent viewing will appear here</small></button><button onClick={() => navigateTo('account')}><UserRound/><b>Account & Settings</b><small>Manage your REVOX account</small></button></div><div className="space-footer-actions"><button className="secondary" onClick={() => navigateTo('profiles')}>Manage Profiles</button><button className="secondary" onClick={logout}><LogOut size={15}/> Logout</button></div></section>}
     {page === 'account' && (
   <section className="page account-page">
     <span className="kicker">YOUR REVOX ACCOUNT</span>
@@ -716,7 +722,7 @@ useEffect(() => {
         <p><strong>Total Profiles:</strong> {profiles.length} / 5</p>
       </div>
 
-      <button className="secondary" onClick={() => setPage('profiles')}>
+      <button className="secondary" onClick={() => navigateTo('profiles')}>
         Manage Profiles
       </button>
 
@@ -729,6 +735,6 @@ useEffect(() => {
     {page === 'profile' && <section className="page"><span className="kicker">YOUR REVOX SPACE</span><h1>Profile<span>.</span></h1><div className="profile"><div className="avatar big">{(user?.name || 'R')[0].toUpperCase()}</div><div><h2>{user?.name}</h2><p>{user?.email}</p><small>{user?.role || 'member'}</small></div><button className="secondary" onClick={logout}>Sign out</button></div></section>}
     {page === 'auth' && <section className="auth"><Brand /><span className="kicker">BINGE BEYOND LIMITS.</span><h1>{authMode === 'login' ? 'Welcome back' : 'Create your account'}<span>.</span></h1><form onSubmit={submitAuth}>{authMode === 'register' && <input required placeholder="Full name" value={auth.name} onChange={e => setAuth({ ...auth, name: e.target.value })} />}<input required type="email" placeholder="Email address" value={auth.email} onChange={e => setAuth({ ...auth, email: e.target.value })} /><input required minLength="8" type="password" placeholder="Password (8+ characters)" value={auth.password} onChange={e => setAuth({ ...auth, password: e.target.value })} /><button className="primary" disabled={loading}>{loading ? 'Please wait...' : authMode === 'login' ? 'Sign in' : 'Create account'}</button></form><p>{authMode === 'login' ? 'New to REVOX?' : 'Already a member?'} <button onClick={() => setAuthMode(authMode === 'login' ? 'register' : 'login')}>{authMode === 'login' ? 'Create account' : 'Sign in'}</button></p></section>}
     {page === 'admin' && <section className="page"><span className="kicker">CONTROL ROOM</span><h1>Admin<span>.</span></h1><p>Admin access is protected by backend role checks. Use the seeded admin account configured in the README.</p><form className="admin-form" onSubmit={async e => { e.preventDefault(); const f = new FormData(e.currentTarget); try { await api('/movies', { method: 'POST', body: JSON.stringify(Object.fromEntries(f)) }); notify('Title added'); await load() } catch (err) { notify(err.message) } }}><input name="title" placeholder="Movie title" required /><input name="genre" placeholder="Genre" /><input name="year" type="number" placeholder="Year" /><input name="image" placeholder="Poster image URL" /><input name="description" placeholder="Description" /><button className="primary">Add title</button></form></section>}
-  </motion.main></AnimatePresence><footer><Brand /><span>Binge Beyond Limits.</span><small>© 2026 REVOX. A world of stories.</small>{user?.role === 'admin' && <button onClick={() => setPage('admin')}><Shield size={14} /> Admin</button>}</footer>{toast && <div className="toast">{toast}</div>}</div>
+  </motion.main></AnimatePresence>{page !== 'profiles' && <footer><Brand /><span>Binge Beyond Limits.</span><small>© 2026 REVOX. A world of stories.</small>{user?.role === 'admin' && <button onClick={() => navigateTo('admin')}><Shield size={14} /> Admin</button>}</footer>}{toast && <div className="toast">{toast}</div>}</div>
 }
 export default App;
