@@ -1,0 +1,23 @@
+{
+  "name": "REVOX",
+  "short_name": "REVOX",
+  "description": "Binge Beyond Limits",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#050907",
+  "theme_color": "#050907",
+  "icons": [
+    {
+      "src": "/revox-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/revox-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
