@@ -475,7 +475,22 @@ useEffect(() => {
       }}
     ><ArrowLeft size={17} /> Back</button>}
     {page === 'home' && <section className="home-dashboard">
-      <div className="welcome-strip"><div><span className="kicker">WELCOME BACK{activeProfile?.name ? `, ${activeProfile.name.toUpperCase()}` : ''}</span><h1>Your next story<br/><em>starts here.</em></h1><p>Discover something extraordinary to watch tonight.</p></div><button className="profile-pill" onClick={() => navigateTo('profiles')}><span className="avatar">{activeProfile?.avatar || activeProfile?.name?.[0] || 'R'}</span><span>{activeProfile?.name || 'Choose profile'}</span><ChevronRight size={16}/></button></div>
+      <div className="welcome-strip"><div><span className="kicker">WELCOME BACK{activeProfile?.name ? `, ${activeProfile.name.toUpperCase()}` : ''}</span><h1>Your next story<br/><em>starts here.</em></h1><p>Discover something extraordinary to watch tonight.</p>
+      </div>
+    <button
+       className="profile-pill premium-pill"
+        onClick={() => notify('REVOX Premium is coming soon!')}
+    >
+       <span className="premium-icon">✦</span>
+
+        <span className="premium-text">
+        <strong>Upgrade to Premium</strong>
+         <small>COMING SOON</small>
+       </span>
+
+       <ChevronRight size={16} />
+     </button>
+      </div>
       <MovieRail title="Trending Now" items={movies.slice(0,8)}/>
       <MovieRail title="Discover Now" items={movies.slice(8,16).length ? movies.slice(8,16) : movies.slice(0,8)}/>
       <MovieRail title="Top Picks" items={movies.slice(16,24).length ? movies.slice(16,24) : movies.slice(0,8)}/>

@@ -411,3 +411,37 @@ button{transition:background .2s ease,border-color .2s ease,color .2s ease,trans
     padding: 55px 18px 40px;
   }
 }
+.premium-pill {
+  gap: 12px;
+  cursor: pointer;
+  border: 1px solid rgba(37, 166, 106, 0.35);
+  transition: all 0.3s ease;
+}
+
+.premium-pill:hover {
+  border-color: #25A66A;
+  box-shadow: 0 0 18px rgba(37, 166, 106, 0.15);
+}
+
+.premium-icon {
+  color: #39B982;
+  font-size: 25px;
+}
+
+.premium-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.premium-text strong {
+  color: #F4F7F5;
+  font-size: 13px;
+}
+
+.premium-text small {
+  color: #39B982;
+  font-size: 9px;
+  letter-spacing: 1.5px;
+}
